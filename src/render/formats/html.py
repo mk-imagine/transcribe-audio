@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from render import RenderParams, RWord, Turn
-from render.formats import fmt_time
+from render.formats import fill_line, fmt_time
 
 _TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 
@@ -37,6 +37,9 @@ def _word(w: RWord) -> str:
         # reads like an error until it is marked as one; a repetition is not
         # marked, since the text already shows it.
         inner = f'<span class="reparandum">{inner}</span>'
+    if "filled" in w.flags:
+        # Spliced in from the other stream where the rendered one was silent (D26).
+        inner = f'<span class="filled">{inner}</span>'
     if "proper_noun_candidate" in w.flags:
         # Every dissenter disagreed with this token (§7b). Marked, never corrected.
         return f'<span class="candidate">{inner}</span><sup class="cand-mark">[NAME?]</sup>'
@@ -45,6 +48,7 @@ def _word(w: RWord) -> str:
 
 def _stamp_block(stamp: Dict[str, Any]) -> str:
     r, st = stamp["render"], stamp["stats"]
+    fill = fill_line(stamp)
     rows = [
         ("source", f"{stamp['source']}" + (f" [{stamp['excerpt']}]" if stamp.get("excerpt") else "")
                    + (f" · sha256 {stamp['audio_sha256']}" if stamp.get("audio_sha256") else "")),
@@ -54,6 +58,7 @@ def _stamp_block(stamp: Dict[str, Any]) -> str:
                    + (f"smoothing ≤{r['max_island']} words ({r['words_reassigned']} reassigned)"
                       if r["smoothing"] else "smoothing off")
                    + (f" · speaker map {_html.escape(str(r['speaker_map']))}" if r.get("speaker_map") else "")),
+        *([("fill", _html.escape(fill))] if fill else []),
         ("structure", f"{st['turns']} turns · {st['sentences']} sentences · {st['anchors']} anchors"),
         ("stamp", f"hash {stamp['content_hash']} · rendered {stamp['rendered_utc']} · "
                   f"pipeline {stamp['pipeline_commit']}{' (dirty)' if stamp.get('pipeline_dirty') else ''}"

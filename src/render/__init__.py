@@ -14,7 +14,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 @dataclass
 class RWord:
-    """A word as the renderer sees it: timed, speaker-assigned, flagged."""
+    """A word as the renderer sees it: timed, speaker-assigned, flagged.
+
+    ``i`` is the word's index in the record, unique within a render: anchors are
+    keyed by it. A word spliced in from the other stream (``fill.py``, D26) has
+    ``-(1 + its index in that stream)`` and the flag ``filled``.
+    """
 
     i: int
     text: str
@@ -74,6 +79,7 @@ class Profile:
 
     name: str
     stream: str                 # "verbatim" | "intended"
+    fill_from: Optional[str]    # stream whose fluent words fill `stream`'s silent gaps (D26), or None
     line_numbers: bool
     anchor_interval: float      # seconds between within-turn anchors
     margin: str                 # "coding" (wide right column, D23) | "normal"
@@ -82,11 +88,11 @@ class Profile:
 
 PROFILES: Dict[str, Profile] = {
     "coding": Profile(
-        name="coding", stream="verbatim", line_numbers=True,
+        name="coding", stream="verbatim", fill_from=None, line_numbers=True,
         anchor_interval=30.0, margin="coding", keep_turns_together=True,
     ),
     "lecture": Profile(
-        name="lecture", stream="intended", line_numbers=False,
+        name="lecture", stream="intended", fill_from="verbatim", line_numbers=False,
         anchor_interval=60.0, margin="normal", keep_turns_together=False,
     ),
 }
@@ -102,6 +108,13 @@ class RenderParams:
     speaker_map_path: Optional[str] = None
     apply_offset: bool = True
     width: int = 88
+    # The profile's gap fill, if it has one (D26). Defaults measured on 38
+    # records (§6): at 4 s / 8 words all 23 fills on PSY498 WK15 were a
+    # student's question or answer, but for one in an already-garbled off-mic
+    # exchange; at 10 s / 15 words most student contributions were still missing.
+    fill: bool = True
+    fill_min_gap: float = 4.0       # seconds the rendered stream must be silent
+    fill_min_words: int = 8         # fluent words the other stream must have in that gap
 
     @property
     def interval(self) -> float:

@@ -190,7 +190,7 @@ Pure Python over the JSON: runs on the laptop with nothing installed, in millise
 | profile | stream | line numbers | margin | anchors |
 |---|---|---|---|---|
 | `coding` (default) | verbatim | yes, one per sentence | 2.75 in right-hand column for handwritten codes | every 30 s |
-| `lecture` | intended | no | normal | every 60 s |
+| `lecture` | intended, its silent gaps filled from verbatim minus disfluencies (D26) | no | normal | every 60 s |
 
 | option | meaning |
 |---|---|
@@ -200,6 +200,7 @@ Pure Python over the JSON: runs on the laptop with nothing installed, in millise
 | `--anchor-interval S` | within-turn timestamps, so a long turn stays citable. |
 | `--no-smoothing`, `--max-island N` | speaker smoothing: a run of ≤ N words inside a pause-bounded stretch whose neighbours agree on another speaker is reassigned. |
 | `--no-offset` | show excerpt-relative times instead of original-recording times. |
+| `--no-fill`, `--fill-min-gap S`, `--fill-min-words N` | lecture only. The intended stream drops quiet speech, mostly student questions, so a gap of ≥ S seconds (default 4) with no intended word is filled from the verbatim stream when it holds ≥ N fluent words there (default 8). Filled words are tinted in the HTML and every filled gap is listed in the stamp. `--no-fill` renders the intended stream alone. |
 
 Every render carries a **stamp** — model, revision, render parameters, date, a content hash —
 so a printout and a later render visibly differ. Line numbers hold only for one render; **the
@@ -273,8 +274,8 @@ skipped, with the reason, on a shared one.
 Three check suites, plain asserts, no dependencies — they run on the laptop and on the login node:
 
 ```bash
-python3 tests/check_contract.py    # 49: dispatch, the registry, the fixture, Granite parsing, the dissenters
-python3 tests/check_render.py      # 27: stage 2 against the fixture
+python3 tests/check_contract.py    # 60: dispatch, the registry, the fixture, Granite parsing, the dissenters
+python3 tests/check_render.py      # 32: stage 2 against the fixture, and the lecture gap fill
 python3 tests/check_annotate.py    # 18: the fluent view, the conjunction, disfluency tags, annotate.py end to end
 python3 tests/check_rename.py      # 13: the recording-renaming script
 python3 tests/check_labels.py      # 38: the diarization labeling sheet, generated and read back

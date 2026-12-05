@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pipeline import schema  # noqa: E402
 from render import PROFILES, RenderParams, Turn, select_stream, to_rwords  # noqa: E402
-from render import segment, speakers, stamp as stampmod  # noqa: E402
+from render import fill as fillmod, segment, speakers, stamp as stampmod  # noqa: E402
 from render.formats import html as fmt_html, plain as fmt_plain, txt as fmt_txt  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s",
@@ -35,6 +35,18 @@ def prepare(doc: Dict[str, Any], params: RenderParams) -> Tuple[List[Turn], Dict
     """The whole of stage 2 short of serialisation: words -> turns + stamp."""
     raw_words, mode_used, warning = select_stream(doc, params.profile.stream)
     warnings = [warning] if warning else []
+    fill_info = None
+    source = params.profile.fill_from
+    if params.fill and source and source != mode_used:
+        other = fillmod.stream_words(doc, source)
+        if other is None:
+            warnings.append(f"profile fills gaps from the {source!r} stream, which this record does not "
+                            f"carry; speech the {mode_used!r} stream dropped is missing. Re-run stage 1 "
+                            "with --dual_stream to get both.")
+        else:
+            raw_words, spans = fillmod.fill_gaps(raw_words, other, min_gap=params.fill_min_gap,
+                                                 min_words=params.fill_min_words)
+            fill_info = fillmod.summary(spans, source, params.fill_min_gap, params.fill_min_words)
     words = to_rwords(raw_words)
 
     speakers.assign(words, doc.get("speaker_turns") or [])
@@ -50,7 +62,7 @@ def prepare(doc: Dict[str, Any], params: RenderParams) -> Tuple[List[Turn], Dict
     turns = segment.segment(words, params.pause_threshold, params.interval)
     st = stampmod.build(
         doc, params, stream_mode=mode_used, words_text=[w.text for w in words],
-        warnings=warnings, flipped=flipped, seg_stats=segment.stats(turns),
+        warnings=warnings, flipped=flipped, seg_stats=segment.stats(turns), fill=fill_info,
     )
     return turns, st
 
@@ -104,6 +116,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-offset", "--no_offset", dest="apply_offset", action="store_false",
                    help="show excerpt-relative times instead of original-recording times")
     p.add_argument("--width", type=int, default=88, help="text wrap width")
+    p.add_argument("--no-fill", "--no_fill", dest="fill", action="store_false",
+                   help="lecture: render the intended stream alone, without filling its silent gaps "
+                        "from the verbatim stream (D26)")
+    p.add_argument("--fill-min-gap", "--fill_min_gap", dest="fill_min_gap", type=float, default=4.0,
+                   help="lecture: seconds the intended stream must be silent for a gap to be filled (default 4)")
+    p.add_argument("--fill-min-words", "--fill_min_words", dest="fill_min_words", type=int, default=8,
+                   help="lecture: fluent verbatim words a gap must hold to be filled (default 8)")
     return p
 
 
@@ -130,7 +149,8 @@ def main() -> None:
         profile=PROFILES[args.profile], pause_threshold=args.pause_threshold,
         anchor_interval=args.anchor_interval, smoothing=args.smoothing,
         max_island=args.max_island, speaker_map_path=speaker_map,
-        apply_offset=args.apply_offset, width=args.width,
+        apply_offset=args.apply_offset, width=args.width, fill=args.fill,
+        fill_min_gap=args.fill_min_gap, fill_min_words=args.fill_min_words,
     )
     try:
         outputs = render_all(doc, params, formats)

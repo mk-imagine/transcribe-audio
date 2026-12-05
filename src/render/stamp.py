@@ -23,7 +23,7 @@ def content_hash(words_text: List[str]) -> str:
 
 def build(doc: Dict[str, Any], params: RenderParams, *, stream_mode: str,
           words_text: List[str], warnings: List[str], flipped: int,
-          seg_stats: Dict[str, Any]) -> Dict[str, Any]:
+          seg_stats: Dict[str, Any], fill: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     asr = doc.get("asr") or {}
     dia = doc.get("diarization") or {}
     src = doc.get("source") or {}
@@ -53,6 +53,7 @@ def build(doc: Dict[str, Any], params: RenderParams, *, stream_mode: str,
             "max_island": params.max_island if params.smoothing else None,
             "words_reassigned": flipped,
             "speaker_map": params.speaker_map_path,
+            "fill": fill,
         },
         "stats": seg_stats,
         "rendered_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),

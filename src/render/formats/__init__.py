@@ -6,7 +6,7 @@ optional and not built; docx is deferred until a QDA tool is adopted (D16).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 def fmt_time(seconds: float, offset: float = 0.0, decimals: int = 1) -> str:
@@ -19,13 +19,30 @@ def fmt_time(seconds: float, offset: float = 0.0, decimals: int = 1) -> str:
     t = max(0.0, seconds + offset)
     h, rem = divmod(t, 3600)
     m, s = divmod(rem, 60)
+    if decimals == 0:
+        # Whole seconds, truncated: rounding would print 59.7 s as ":60".
+        return f"{int(h):02d}:{int(m):02d}:{int(s):02d}"
     return f"{int(h):02d}:{int(m):02d}:{s:0{3 + decimals}.{decimals}f}"
+
+
+def fill_line(stamp: Dict[str, Any]) -> Optional[str]:
+    """What the gap fill did (D26), with where, so each filled passage can be checked by ear."""
+    f = stamp["render"].get("fill")
+    if f is None:
+        return None
+    offset = stamp.get("offset_s") or 0.0
+    head = (f"{f['spans']} silent gap(s) in the {stamp['mode']} stream filled from the {f['from']} stream, "
+            f"disfluencies removed ({f['words']} words; gap ≥{f['min_gap_s']:g}s, ≥{f['min_words']} words)")
+    if not f["spans"]:
+        return head
+    return head + " at " + " ".join(fmt_time(t, offset, decimals=0) for t in f["at"])
 
 
 def header_lines(stamp: Dict[str, Any]) -> List[str]:
     """The stamp as comment lines, for the text formats."""
     r = stamp["render"]
     st = stamp["stats"]
+    fill = fill_line(stamp)
     lines = [
         f"# transcribe_audio — {stamp['profile']} transcript",
         f"# source:    {stamp['source']}"
@@ -38,6 +55,7 @@ def header_lines(stamp: Dict[str, Any]) -> List[str]:
         + (f"smoothing≤{r['max_island']} words ({r['words_reassigned']} reassigned)"
            if r["smoothing"] else "smoothing off")
         + (f"  speaker map: {r['speaker_map']}" if r.get("speaker_map") else ""),
+        *([f"# fill:      {fill}"] if fill else []),
         f"# structure: {st['turns']} turns, {st['sentences']} sentences "
         f"({', '.join(f'{k} {v}' for k, v in st['boundaries'].items())}), {st['anchors']} anchors",
         f"# stamp:     hash {stamp['content_hash']}  rendered {stamp['rendered_utc']}  "

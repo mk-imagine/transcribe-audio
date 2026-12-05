@@ -275,6 +275,7 @@ def _():
     text2 = fmt_txt.render(turns2, st2, params2)
     assert re.search(r"^\[(\d\d:\d\d:\d\d\.\d)\]", text2, re.M).group(1).startswith("00:00:0")
     assert fmt_time(61.25, 300.0) == "00:06:01.2"
+    assert fmt_time(927.4, decimals=0) == "00:15:27" and fmt_time(59.7, decimals=0) == "00:00:59"
 
 
 @check("plain: words only, every word of every turn, no timestamps or labels")
@@ -298,6 +299,108 @@ def _():
     (turns, st), params, _ = _prepare("lecture")
     html = fmt_html.render(turns, st, params)
     assert "counter-increment" not in html and 'class="marker"' not in html
+
+
+# ------------------------------------------------------- gap fill (D26) ----
+
+def _w(i, text, start, flags=()):
+    return {"i": i, "text": text, "start": start, "end": start + 0.3, "flags": list(flags)}
+
+
+def _dropout_doc(a=200.0, b=212.0):
+    """The fixture with the intended stream's words in [a, b) deleted: a simulated dropout."""
+    doc = json.loads(FIXTURE.read_text())
+    sec = doc["secondary_stream"]
+    sec["words"] = [w for w in sec["words"] if not (a <= w["start"] < b)]
+    return doc
+
+
+@check("fill_gaps splices the other stream's fluent words into a long-enough gap, in order")
+def _():
+    from render import fill
+    base = [_w(0, "Any", 0.0), _w(1, "questions?", 0.4), _w(2, "Good.", 9.0)]
+    other = [_w(0, "Any", 0.0), _w(1, "questions?", 0.4),
+             _w(2, "[UM]", 1.0, ["filled_pause"]), _w(3, "does", 1.4), _w(4, "the", 1.8), _w(5, "the", 2.2),
+             _w(6, "pru-", 2.6, ["partial_word"]), _w(7, "pruning", 3.0), _w(8, "happen", 3.4),
+             _w(9, "during", 3.8), _w(10, "REM", 4.2), _w(11, "sleep", 4.6), _w(12, "or", 5.0),
+             _w(13, "deep", 5.4), _w(14, "sleep?", 5.8), _w(15, "Good.", 9.0)]
+    out, spans = fill.fill_gaps(base, other, min_gap=4.0, min_words=8)
+    assert [w["text"] for w in out] == ["Any", "questions?", "does", "the", "pruning", "happen", "during",
+                                        "REM", "sleep", "or", "deep", "sleep?", "Good."], [w["text"] for w in out]
+    assert len(spans) == 1 and spans[0].n_words == 10 and spans[0].gap_start == 0.7
+    filled = [w for w in out if "filled" in w["flags"]]
+    assert len(filled) == 10 and all(w["i"] < 0 for w in filled)
+    assert {-(1 + w["i"]) for w in filled} <= {w["i"] for w in other}, "a filled index must trace to its record word"
+    assert [w["i"] for w in out if "filled" not in w["flags"]] == [0, 1, 2], "base words keep their order"
+    assert other[2]["flags"] == ["filled_pause"] and "filled" not in other[3]["flags"], "inputs untouched"
+
+
+@check("fill re-tags tokens: a '[laughter].' stored unflagged (records before 2026-12-04) is not filled in")
+def _():
+    from render import fill
+    base = [_w(0, "So.", 0.0), _w(1, "Right.", 9.0)]
+    other = [_w(0, "So.", 0.0)] + [_w(k, f"w{k}", 0.4 * k) for k in range(1, 10)] \
+        + [_w(10, "[laughter].", 4.5), _w(11, "[noise],", 5.0), _w(12, "Right.", 9.0)]
+    out, _ = fill.fill_gaps(base, other, min_gap=4.0, min_words=8)
+    texts = [w["text"] for w in out]
+    assert "[laughter]." not in texts and "[noise]," not in texts and "w9" in texts, texts
+
+
+@check("fill_gaps leaves a gap alone when it is too short or holds too few words, and fills the edges")
+def _():
+    from render import fill
+    base = [_w(0, "a", 5.0), _w(1, "b", 8.0)]                               # a 2.7 s gap between them
+    other = [_w(k, f"w{k}", 0.2 + 0.4 * k) for k in range(11)] \
+        + [_w(20 + k, f"x{k}", 5.4 + 0.25 * k) for k in range(9)] \
+        + [_w(40 + k, f"y{k}", 9.0 + 0.4 * k) for k in range(8)]
+    out, spans = fill.fill_gaps(base, other, min_gap=4.0, min_words=8)
+    texts = [w["text"] for w in out]
+    assert texts[:11] == [f"w{k}" for k in range(11)], "the leading gap (recording start to first word) fills"
+    assert not any(t.startswith("x") for t in texts), "a 2.7 s gap is under min_gap"
+    assert texts[-8:] == [f"y{k}" for k in range(8)], "the trailing gap fills"
+    out2, spans2 = fill.fill_gaps(base, other, min_gap=4.0, min_words=12)
+    assert [w["text"] for w in out2] == ["a", "b"] and not spans2
+
+
+@check("lecture fills a simulated intended-stream dropout from verbatim, disfluencies removed")
+def _():
+    from importlib import util
+    spec = util.spec_from_file_location("render_cli", ROOT / "src" / "render.py")
+    mod = util.module_from_spec(spec); spec.loader.exec_module(mod)
+    doc = _dropout_doc()
+    turns, st = mod.prepare(doc, RenderParams(profile=PROFILES["lecture"]))
+    words = [w for t in turns for w in t.words]
+    filled = [w for w in words if "filled" in w.flags]
+    f = st["render"]["fill"]
+    assert f and f["from"] == "verbatim" and f["spans"] >= 1 and f["words"] == len(filled) > 8, f
+    assert all(199.0 <= w.start and w.end <= 213.0 for w in filled), [(w.start, w.text) for w in filled[:3]]
+    assert not any(w.is_marker or w.text.endswith("-") for w in filled), "no disfluency may be filled in"
+    assert len({w.i for w in words}) == len(words), "indices must stay unique: anchors are keyed by them"
+    starts = [w.start for w in words if w.start is not None]
+    assert starts == sorted(starts), "filled words sit in time order among the base words"
+    text = fmt_txt.render(turns, st, RenderParams(profile=PROFILES["lecture"]))
+    assert "# fill:      1 silent gap(s) in the intended stream filled from the verbatim stream" in text, text[:900]
+    html = fmt_html.render(turns, st, RenderParams(profile=PROFILES["lecture"]))
+    assert html.count('class="filled"') == len(filled) and ".filled" in html
+
+
+@check("--no-fill and the coding profile never fill; a record without the fill stream warns")
+def _():
+    from importlib import util
+    spec = util.spec_from_file_location("render_cli", ROOT / "src" / "render.py")
+    mod = util.module_from_spec(spec); spec.loader.exec_module(mod)
+    doc = _dropout_doc()
+    turns, st = mod.prepare(doc, RenderParams(profile=PROFILES["lecture"], fill=False))
+    assert st["render"]["fill"] is None and not any("filled" in w.flags for t in turns for w in t.words)
+    assert len([w for t in turns for w in t.words]) == len(to_rwords(doc["secondary_stream"]["words"]))
+    turns, st = mod.prepare(doc, RenderParams(profile=PROFILES["coding"]))
+    assert st["render"]["fill"] is None and "# fill:" not in fmt_txt.render(turns, st, RenderParams(profile=PROFILES["coding"]))
+    # An intended-only record: the profile's stream is there, the fill source is not.
+    only = json.loads(FIXTURE.read_text())
+    only["words"] = only["secondary_stream"]["words"]; only["asr"]["params"]["mode"] = "intended"
+    del only["secondary_stream"]
+    turns, st = mod.prepare(only, RenderParams(profile=PROFILES["lecture"]))
+    assert st["render"]["fill"] is None and any("does not carry" in w for w in st["warnings"]), st["warnings"]
 
 
 # ------------------------------------------------------------------ CLI ----
