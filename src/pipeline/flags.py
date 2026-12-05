@@ -32,7 +32,11 @@ _VOCALIZATION = {
     "applause", "music", "noise", "silence", "inaudible", "unintelligible", "crosstalk",
 }
 
-_BRACKETED = re.compile(r"^[\(\[<]\s*(?P<body>.*?)\s*[\)\]>]$")
+# Punctuation may follow the closing bracket: CrisperWhisper 2 writes "[laughter]."
+# and "[noise]," when the marker ends a clause. Found 2026-12-04 in 31 of the Fall
+# 2026 records (168 tokens), every one unflagged -- and so not even caught by the
+# unknown_marker guard below, which only sees what this pattern matches.
+_BRACKETED = re.compile(r"^[\(\[<]\s*(?P<body>.*?)\s*[\)\]>][.,;:!?]*$")
 # A partial word is cut off mid-utterance: "the p-", "de- developmental".
 _PARTIAL = re.compile(r"[^\W\d_]-$", re.UNICODE)
 
