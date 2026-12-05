@@ -89,6 +89,7 @@ Settled. Each entry records what would reopen it.
 | D16 | **QDA tool export deferred** | No budget; coding is manual on paper. The raw JSON is the hedge — an exporter is a stage-2 renderer, never a re-transcription. | A QDA tool is adopted |
 | D24 | **Speaker-attribution repair lives in this pipeline, as a stage 1.5 sidecar applied at render time.** Plan: `docs/diarization_repair_plan.md`. | Diarization errors originate here and every consumer inherits them: coding profile, lecture profile, the study-notes pipeline, interviews. One fix at the producer, not one per consumer. D3 holds: raw `speaker_turns` are never rewritten. | The repair pass fails its own adoption gate (zero false merges introduced) |
 | D25 | **Output names carry the date the recording was made, read from the audio's own metadata; the SLURM job id is in the record only.** `<audio stem>-<YYYY-MM-DD>[_seg_<start>][_<tag>]_raw.json`; the date is also kept as `source.recorded`. | A transcript is looked up by the day it was recorded; course and week alone made that a calendar lookup. The date comes from the BWF `bext` chunk or the Voice Memos MP4 `udta` date (`pipeline/recording.py`), never the file's modification time, which a copy resets, and never the semester calendar, which would put a name parser in stage 1. A file with neither gets no date and a warning; `--recorded_date` supplies one. The job id said which run made a file, which `run.slurm_job_id` already records. It also kept runs apart, so stage 1 now refuses an existing record before any work (exit 2) unless `--overwrite`, and `--tag` keeps the dissenters apart, a job `--job_id ${M##*/}` was doing on the side. Recordings are named the same way: since 2026-10-19 `scripts/rename_recordings.py` ends each name in its date, so stage 1 adds nothing and a recording and its transcript share one name. | The recorder's clock proves unreliable, or recordings arrive from a device that writes neither field |
+| D26 | **The lecture profile renders the intended stream and fills its silent gaps from the verbatim stream, disfluencies removed.** A gap is ≥ 4 s with no intended word while the verbatim stream has ≥ 8 fluent words wholly inside it (`--fill-min-gap`, `--fill-min-words`, `--no-fill`). Filled words carry a render-time `filled` flag, are tinted in HTML, and their gaps are listed in the stamp. `src/render/fill.py`, §6 *Gap fill*. | Measured 2026-12-04 on 38 records: each stream loses speech the other keeps, in different places. The intended stream drops quiet far-field speech, nearly all of it student questions in PSY498 (23 contributions in one lecture). The verbatim stream sometimes loops and skips instructor speech despite the package's own loop guards. Rendering from the verbatim stream alone would trade one loss for the other, so the intended stream stays the base and only its silences are filled. Both streams are already in the record (D12), so this is a stage-2 choice over a lossless record (D3). | A stage-1 change makes the intended stream keep quiet speech, or a third source (dissenters, §7b) proves better at filling |
 
 ---
 
@@ -697,11 +698,62 @@ rather than guessing up front.
 
 | | `--profile coding` | `--profile lecture` |
 |---|---|---|
-| Text stream | verbatim, disfluencies visible | intended (clean) |
+| Text stream | verbatim, disfluencies visible | intended (clean), its silent gaps filled from verbatim minus disfluencies (D26) |
 | Line numbers | yes — coders cite "line 47" | no |
 | Margin | wide right margin for handwritten codes | normal |
 | Anchors | dense | sparse |
 | Page breaks | avoid splitting a turn | normal |
+
+### Gap fill: the lecture view loses no speech either stream heard (D26, measured 2026-12-04)
+
+Found while switching course recordings to the lecture format. The 2026-12-01 PSY498 lecture's
+intended stream had seven stretches of 10–40 s with no words, where the verbatim stream had a
+clear, complete student question. Stage 1 gave no sign: its only warnings were three "chunk N (intended)
+produced empty output" lines, and those pointed at near-silent chunks, not at these.
+
+**Both streams lose speech, in different places.** Across all 38 dual-stream records (Fall 2026,
+and two Spring 2026 PSY582), counting gaps ≥ 10 s where the other stream has ≥ 15 words:
+
+| | records affected | words lost | what is lost |
+|---|---|---|---|
+| intended stream | 11 | 990 | quiet far-field speech: student questions, almost all in PSY498 |
+| verbatim stream | 7 | 395 | instructor speech, where a short sentence repeated in a loop and the decode skipped ahead |
+
+The package's loop guards (`hallucination_mitigation`, `temperature_fallback`) were on in every
+run, and it exposes no no-speech threshold, so neither loss is a stage-1 setting left wrong.
+
+**Three designs spiked** on PSY498 2026-12-01 and checked across all records:
+
+1. *Verbatim with its disfluencies removed.* Recovers every student question, but inherits the
+   verbatim loops: PSY498 2026-11-17 would lose ~135 words of lecture and print the loop text.
+2. *Intended alone* (the profile until now). Loses the student questions.
+3. *Intended, its silent gaps filled from (1).* **Adopted.** Recovers the questions and never
+   uses the verbatim stream where the intended stream has words, so the loops never show.
+
+**Thresholds.** At 10 s / 15 words the fill recovers 7 of the 2026-12-01 lecture's student
+contributions; at **4 s / 8 words**, 23, and every one of those read was a student's question or
+answer except one in an already-garbled off-mic exchange. Across the records: 894 words at
+10 s / 15, 2,339 at 6 s / 10, 3,586 at 4 s / 8. Of those, 3,184 are in the ten PSY498 records
+(nine lectures, one recorded in two files), and no other record has more than 80.
+
+**What "disfluencies removed" means here:** every token stage 1 flagged `filled_pause`,
+`vocalization`, `partial_word`, `silence` or `unknown_marker`, plus the abandoned half of each
+repetition and repair by the `annotate.py --disfluencies` rules (`pipeline/disfluency.py`).
+Token flags are recomputed from the text at render time, so the tagger fix of 2026-12-04
+(bug 18) reaches records written before it. Discourse markers ("you know", "I mean") are words,
+not disfluencies, and stay; the intended stream drops some of them, so a filled passage reads a
+little looser than its surroundings.
+
+**Known costs.**
+- *Punctuation.* The verbatim stream often writes a filler where the intended stream writes a
+  period ("magazines [UM] But"), so a filled passage can lose a sentence break: overall the
+  verbatim-minus-disfluencies text has ~3% fewer sentence-final marks than the intended stream.
+  Stage 2 still splits sentences on the pause. A rule that adds a period before a capitalized
+  word was rejected: its candidates include names and acronyms ("like [UH] Cattell",
+  "about [UM] CFA", "Doctor [UH] Kenny's").
+- *Seams.* Where the intended stream kept a fragment of the same utterance on either side of its
+  gap, the fill sits between the fragment and the rest, so part of a question can appear twice,
+  once in each stream's wording. Nothing is lost; the join reads roughly.
 
 ### Output formats
 
@@ -1224,6 +1276,7 @@ reading source.
 | 7 | `TranscriberFactory` substring-sniffed model names | `"crisper" in name` routed **v1** into the v2 path, where `--mode`/`--hotwords` are ignored and the run exits 0. `"mlx" in name` and `"granite-speech" in name` still referenced classes deleted in e0e2542, so either id raised `NameError`. Replaced by the registry |
 | 9 | A compressed source was re-decoded from byte zero by every seeking reader | First measured as a 1.6× penalty on chunked models; then, 2026-09-02, **pyannote on a 79-minute `.m4a` had not finished after 45 minutes** (0% GPU: decoding per sliding window) where the same pipeline diarized a 94-minute `.wav` in minutes. Fixed at the boundary: stage 1 decodes any non-PCM source **once** to a temporary `.wav` before anything reads it, records the fact in `source.transcoded`, and still names and hashes the original |
 | 17 | The MLX path survived D13 | Deleted, with `src/transcribe_audio_mac.py` and MPS device selection. The chunk-level pin it motivated went in e0e2542; the surviving `--timestamp_mode` flag is generic-Whisper-only and has its own justification (`docs/environments.md`), so it is kept and recorded as `asr.granularity` |
+| 18 | `flags.tag` missed a marker followed by punctuation (**fixed 2026-12-04**) | CrisperWhisper 2 writes `[laughter].` and `[noise],` at a clause end. The bracket pattern required the token to end in `]`, so 168 such tokens in 31 Fall 2026 records went unflagged, not even caught by the `unknown_marker` guard, which only sees what the pattern matches. Found when one leaked into a gap fill (D26). Stored records keep the old flags; the fill re-tags from the text |
 
 **The recurring shape:** a module-scope import of an optional dependency (15), a silent
 success that disables a feature (16, 7), and a failure that exits 0 (13). None announced

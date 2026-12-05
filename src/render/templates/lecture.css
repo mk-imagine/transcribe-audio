@@ -7,3 +7,7 @@ section.turn { margin-bottom: 1em; }
 @media screen {
   body { max-width: 6.5in; margin: 0 auto; padding: 1in; box-shadow: 0 0 0 1px var(--rule); }
 }
+/* A passage the intended stream dropped, filled from the verbatim stream with its
+   disfluencies removed (D26). A faint tint, so a reader knows it came from the
+   other decode; browsers leave backgrounds off a printout unless asked. */
+.filled { background: #f3efe4; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

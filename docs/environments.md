@@ -139,7 +139,7 @@ output directory (`--overwrite` replaces it, `--tag` writes beside it).
 refused rather than guessed at, so a new checkpoint needs a `ModelSpec` in
 `src/pipeline/registry.py` (or `--adapter`, which is recorded in the output's provenance).
 
-`python3 tests/check_contract.py` runs 31 dependency-free checks — it needs no models, no
+`python3 tests/check_contract.py` runs 60 dependency-free checks — it needs no models, no
 GPU and no packages, so it runs on the Mac and on the login node alike.
 
 ### Running stage 1.5 — the dissenters
@@ -163,7 +163,9 @@ Outputs `<name>_<profile>.txt`, `.html` (print with Cmd+P; the coding margin is 
 `@page` rule) and `_plain.txt`. `--speaker-map` takes a file of `SPEAKER_00: Name` lines; a `<name>_speakers.yaml` beside
 the input is used automatically, and two labels may map to one name to merge an over-split
 speaker. Labels are per-recording, so each recording gets its own sidecar.
-`python3 tests/check_render.py` runs the 21 stage-2 checks against the committed fixture.
+`python3 tests/check_render.py` runs the 32 stage-2 checks against the committed fixture.
+The lecture profile fills the intended stream's silent gaps from the verbatim stream (D26), so
+render it from a `--dual_stream` record; `--no-fill` turns that off.
 
 ### Data
 

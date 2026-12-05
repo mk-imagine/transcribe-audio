@@ -663,6 +663,16 @@ def _():
     assert flags.tag("[zzzt]") == ("unknown_marker",)
 
 
+@check("a marker followed by punctuation is still a marker: [laughter]. and [noise], from real lectures")
+def _():
+    assert flags.tag("[laughter].") == ("vocalization",)
+    assert flags.tag("[noise],") == ("vocalization",)
+    assert flags.tag("[UM].") == ("filled_pause",)
+    assert flags.tag("[throatclearing].") == ("vocalization",)
+    assert flags.tag("[zzzt].") == ("unknown_marker",)
+    assert flags.tag("end.") == () and flags.tag("(sic)") == ("unknown_marker",)
+
+
 # ---------------------------------------------------------- granite parsing --
 
 @check("Granite timestamps unwrap across the 10-second rollover, per the card's algorithm")
