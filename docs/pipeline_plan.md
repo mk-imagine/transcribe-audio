@@ -52,7 +52,7 @@ Not yet written: `annotate.py` (stage 1.5), `render.py` and everything under `sr
 (stage 2, Phase 2), `align.py`, and the Granite adapter (Phase 3).
 
 Sample data: `data/PSY582-S26-WK8-Thu-2026-04-02.wav` (formerly `geisler.wav`, the verbatim reference) and
-`data/PSY777-F26-WK1-Wed-2026-08-26.m4a` (see `docs/environments.md`). The old output `transcripts/lecture transcript.txt` — fully
+`data/PSY777-F26-WK1-Wed-2026-08-26.m4a` (see `docs/environments.md`). The old output `transcripts/lecture transcript.txt` (kept on disk, out of git since 2026-12-04) — fully
 normalized prose, zero disfluencies, no timestamps, multi-thousand-word paragraph blocks — is
 what this work replaces: fine as lecture notes, **unusable for coding**.
 
