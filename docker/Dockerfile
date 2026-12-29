@@ -19,7 +19,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NUMBA_CACHE_DIR=/cache/numba \
     MPLCONFIGDIR=/cache/matplotlib
 
-# ffmpeg       - AudioHandler.prepare_segment() shells out to it for --start_time/--end_time
+# ffmpeg       - AudioHandler.prepare_segment() uses it for excerpts and compressed sources
 # libsndfile1  - soundfile backend
 # python3-venv - the base image's Python is the distro one; see the venv note below
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -53,10 +53,15 @@ PY
 COPY docker/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -c /tmp/torch-constraints.txt -r /tmp/requirements.txt
 
+# For CrisperWhisper's ct2 engine (see requirements.txt). torch loads libcublas.so.13,
+# a different file name, so the two don't collide.
+ENV LD_LIBRARY_PATH=/opt/venv/lib/python3.12/site-packages/nvidia/cublas/lib
+
 # Fail the build, not a two-hour transcription, if the native stack is wrong.
 # torchcodec declares no torch dependency, so a CUDA-major mismatch surfaces
 # only when its .so is actually dlopen'd.
-RUN python -c "import torch, torchcodec, pyannote.audio, transformers, librosa, soundfile, peft; \
+RUN python -c "import ctypes, torch, torchcodec, pyannote.audio, transformers, librosa, soundfile, crisperwhisper, ctranslate2; \
+ctypes.CDLL('libcublas.so.12'); \
 assert torch.version.cuda, 'CUDA torch was replaced by a CPU build'; \
 print('torch', torch.__version__, '| torchcodec', torchcodec.__version__, '| pyannote.audio', pyannote.audio.__version__)"
 

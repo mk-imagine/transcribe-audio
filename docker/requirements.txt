@@ -4,10 +4,15 @@
 # and are pinned at build time via a generated constraints file so no
 # transitive dependency can silently swap in a different (CPU-only) build.
 
-# --- ASR / NLP ---
+# --- CrisperWhisper 2, the default model ---
+# Same version as envs/cw2diar.sh. Its ct2 engine opens libcublas.so.12, which a
+# CUDA 13 base doesn't have; the Dockerfile puts this copy on the library path.
+crisperwhisper[ct2]==2.0.2
+nvidia-cublas-cu12
+
+# --- Generic Whisper ---
 transformers>=4.57,<5
 accelerate>=1.0
-peft>=0.14                # IBM Granite Speech ships its ASR head as a LoRA adapter
 huggingface_hub>=0.34
 
 # --- Diarization ---

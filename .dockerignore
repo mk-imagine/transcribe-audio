@@ -8,8 +8,8 @@
 .mypy_cache
 data/
 transcripts/
+scratch/
 logs/
-src/logs/
 docs/
 *.env
 .env

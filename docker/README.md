@@ -45,11 +45,10 @@ docker compose build
 # Full file
 docker compose run --rm transcribe -i /data/lecture.m4a -o /transcripts
 
-# A slice, with intelligent cleaning
+# An excerpt
 docker compose run --rm transcribe \
     -i /data/lecture.m4a -o /transcripts \
-    --start_time 0:1:45 --end_time 0:2:15 \
-    --clean_mode intelligent
+    --start_time 0:1:45 --end_time 0:2:15
 
 # Poke around inside the image
 docker compose run --rm transcribe bash
@@ -63,12 +62,14 @@ Transcripts land in `./transcripts` on the host.
 Model weights persist in the `model-cache` named volume (`/cache` inside the
 container, `HF_HOME=/cache/huggingface`), so they download once.
 
-- Default `--model unsloth/crisperwhisper` routes to the transformers pipeline
-  backend, which is the correct one for CUDA.
-- The MLX backend (`kyr0/crisperwhisper-unsloth-mlx`) is Apple Silicon only and
-  is unavailable in this container. Asking for it raises a clear error rather
-  than failing at import time.
-- Granite Speech (`--model ibm-granite/granite-speech-...`) loads in bfloat16.
-  Watch VRAM: the 8 GB card will not hold the 8B variant.
+- `nyralabs/CrisperWhisper2.0_large`, the script's default, runs on its ct2 engine.
+  `--compute_type int8_float16` uses less memory than the float16 default.
+- `openai/whisper-*` loads in half precision. On an 8 GB card, `large-v3` runs out
+  of memory with word timestamps: add `--timestamp_mode chunk`.
+- The Granite, Parakeet and ARK models need transformers 5, which this image
+  doesn't have. Run them on the cluster (`docs/environments.md`).
+
+**Not yet run on a GPU since CrisperWhisper 2 became the default.** Try a short
+excerpt before a long recording.
 
 To clear the cache: `docker volume rm transcribe-audio_model-cache`.
