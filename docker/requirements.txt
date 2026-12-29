@@ -1,0 +1,33 @@
+# Python dependencies for the CUDA transcription container.
+#
+# torch / torchaudio are NOT listed here: they ship in the pytorch base image
+# and are pinned at build time via a generated constraints file so no
+# transitive dependency can silently swap in a different (CPU-only) build.
+
+# --- CrisperWhisper 2, the default model ---
+# Same version as envs/cw2diar.sh. Its ct2 engine opens libcublas.so.12, which a
+# CUDA 13 base doesn't have; the Dockerfile puts this copy on the library path.
+crisperwhisper[ct2]==2.0.2
+nvidia-cublas-cu12
+
+# --- Generic Whisper ---
+transformers>=4.57,<5
+accelerate>=1.0
+huggingface_hub>=0.34
+
+# --- Diarization ---
+# speaker-diarization-community-1 requires the pyannote.audio 4.x runtime.
+pyannote.audio>=4.0,<5
+
+# pyannote 4.x decodes audio through torchcodec. torchcodec declares NO torch
+# dependency and its PyPI wheels are built against CUDA 13, so the base image
+# must be a CUDA 13 one or its .so fails to dlopen libnvrtc.so.13.
+torchcodec>=0.16
+
+# --- Audio I/O ---
+librosa>=0.10
+soundfile>=0.12
+numpy>=1.26
+
+# --- Misc ---
+python-dotenv>=1.0

@@ -205,8 +205,8 @@ date at all: rerunning one warns and leaves the record's `source.recorded` empty
 ## ubuntu-gpu — local GPU box
 
 RTX 3070 (8 GB), driver 580.173.02, Docker 29.7.2 + nvidia-container-toolkit. Reached as
-`ssh ubuntu-gpu` (password auth). Repo at `~/Repos/transcribe-audio`, container setup on the
-`feat/docker-gpu` branch (CUDA 13 base — matches torchcodec's PyPI wheels, which are built
+`ssh ubuntu-gpu` (password auth). Repo at `~/Repos/transcribe-audio`, container setup in
+`docker/` (CUDA 13 base — matches torchcodec's PyPI wheels, which are built
 against CUDA 13 and fail to load on a CUDA 12 base).
 
 **8 GB is the binding constraint.** whisper-large-v3-class models are ~6.2 GB in float32 —

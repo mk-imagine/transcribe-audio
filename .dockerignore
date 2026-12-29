@@ -1,0 +1,16 @@
+.git
+.github
+.history
+.vscode
+.DS_Store
+**/__pycache__
+**/*.pyc
+.mypy_cache
+data/
+transcripts/
+scratch/
+logs/
+docs/
+*.env
+.env
+venv/
